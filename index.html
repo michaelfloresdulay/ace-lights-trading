@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ace Lights - Complete Enterprise Suite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        [contenteditable="true"]:hover { background-color: #f8fafc; outline: 1px dashed #3b82f6; }
+        [contenteditable="true"]:focus { background-color: #fff; outline: 2px solid #3b82f6; }
+        @media print { .no-print { display: none; } }
+        .delete-btn { display: none; }
+        .item-row:hover .delete-btn { display: block; }
+        .discount-col { display: none; }
+        .show-discount .discount-col { display: table-cell; }
+        #sig-canvas { border: 1px dashed #ccc; cursor: crosshair; background-color: #fff; }
+        .img-container { width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; background-color: #f9fafb; border: 1px solid #e5e7eb; overflow: hidden; margin: 0 auto; }
+        .product-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        #loginOverlay { position: fixed; inset: 0; background: #1e3a8a; display: flex; align-items: center; justify-content: center; z-index: 9999; }
+        .full-width-header { width: 100%; height: auto; display: block; }
+    </style>
+</head>
+<body class="bg-gray-100 p-4">
+
+    <div id="loginOverlay">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center font-sans">
+            <h2 class="text-2xl font-black text-blue-900 mb-6 uppercase tracking-tighter">Ace Lights Login</h2>
+            <div class="space-y-4">
+                <input type="text" id="userInput" placeholder="Username" class="w-full p-3 border rounded-lg">
+                <input type="password" id="passInput" placeholder="Password" class="w-full p-3 border rounded-lg">
+                <button onclick="checkLogin()" class="w-full bg-blue-900 text-white p-3 rounded-lg font-bold hover:bg-black transition">ENTER SYSTEM</button>
+            </div>
+            <p id="loginError" class="text-red-500 text-xs mt-4 hidden italic">Incorrect credentials.</p>
+        </div>
+    </div>
+
+    <div id="quickAddModal" class="no-print fixed inset-0 bg-black bg-opacity-60 z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 font-sans">
+            <h3 class="text-lg font-bold text-blue-900 mb-4 uppercase">📸 Quick Add Item</h3>
+            <div class="space-y-3">
+                <input type="file" id="qaImg" class="w-full text-xs" accept="image/*">
+                <input type="text" id="qaName" placeholder="Item Name" class="w-full p-2 border rounded text-sm">
+                <textarea id="qaSpecs" placeholder="Specifications" class="w-full p-2 border rounded text-sm h-20"></textarea>
+                <div class="flex gap-2">
+                    <input type="number" id="qaQty" placeholder="Qty" class="w-1/2 p-2 border rounded text-sm" value="1">
+                    <input type="number" id="qaPrice" placeholder="Price" class="w-1/2 p-2 border rounded text-sm">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="executeQuickAdd()" class="flex-1 bg-blue-900 text-white py-2 rounded font-bold uppercase text-xs">Insert to Quote</button>
+                    <button onclick="toggleQuickAdd()" class="px-4 py-2 border rounded font-bold text-xs uppercase text-gray-600">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mainApp" class="hidden">
+        
+        <div class="no-print max-w-7xl mx-auto bg-white p-4 rounded-xl shadow-lg mb-6 flex flex-wrap justify-between items-center gap-4 border-b-4 border-blue-900 font-sans text-gray-800">
+            <div class="flex gap-2 items-center flex-wrap">
+                <button onclick="toggleQuickAdd()" class="bg-blue-900 text-white px-4 py-2 rounded-lg font-bold text-[10px] uppercase tracking-wider">📸 Quick Add</button>
+                <button onclick="toggleItemDiscount()" class="bg-orange-500 text-white px-4 py-2 rounded-lg font-bold text-[10px] uppercase">+/- Item Disc.</button>
+                <button onclick="toggleTotalDiscount()" class="bg-red-500 text-white px-4 py-2 rounded-lg font-bold text-[10px] uppercase">+/- Total Disc.</button>
+                <button onclick="verifyDatabaseAccess()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold text-[10px] uppercase">🔒 Database</button>
+                <button onclick="saveTemplate()" class="bg-gray-100 text-gray-700 px-3 py-2 rounded-lg font-bold text-[10px] uppercase border">💾 Save Branch</button>
+                <button onclick="resetForm()" class="bg-white text-red-600 px-3 py-2 rounded-lg font-bold text-[10px] uppercase border border-red-200 hover:bg-red-50">🗑️ Reset Form</button>
+                <div class="flex items-center gap-2 border-l pl-3 ml-2"><span class="text-[10px] font-bold uppercase text-gray-400">VAT</span><input type="checkbox" id="vatToggle" onchange="calc()" class="w-4 h-4 cursor-pointer"></div>
+                <button onclick="clearSignature()" class="bg-gray-100 text-gray-500 px-3 py-2 rounded-lg font-bold text-[10px] uppercase border ml-2">Clear Sig</button>
+            </div>
+            <button onclick="downloadPDFAndArchive()" class="bg-green-600 hover:bg-green-700 text-white font-black py-3 px-10 rounded-xl shadow-xl transition-all uppercase tracking-tighter">DOWNLOAD PDF</button>
+        </div>
+
+        <div id="pdfArea" class="bg-white mx-auto w-[816px] text-gray-800 border relative font-serif flex flex-col" style="height: auto; min-height: 1056px;">
+            
+            <img src="header.png" class="full-width-header" onerror="this.style.display='none';">
+
+            <div class="p-12 pt-4">
+                <div class="flex justify-between border-b pb-2 mb-8 text-[10px] font-sans text-gray-500 italic">
+                    <div id="branchAddr" contenteditable="true">Address: Click to type branch address...</div>
+                    <div id="branchEmail" contenteditable="true">Email: branch@acelights.com</div>
+                    <div id="branchContact" contenteditable="true">Contact: +63 9XX XXX XXXX</div>
+                </div>
+
+                <div class="flex justify-between items-start mb-6 text-sm font-sans text-gray-800">
+                    <div class="w-3/5 space-y-1">
+                        <div class="flex items-center gap-2"><span class="font-bold text-blue-900 text-[10px] w-40 uppercase tracking-tighter">Customer Name:</span><div id="custName" contenteditable="true" class="flex-1 border-b italic min-h-[20px]">Type name here...</div></div>
+                        <div class="flex items-start gap-2 pt-1"><span class="font-bold text-blue-900 text-[10px] w-40 uppercase tracking-tighter">Delivery Address:</span><div id="custAddr" contenteditable="true" class="flex-1 border-b italic min-h-[20px]">Type address here...</div></div>
+                    </div>
+                    <div class="text-right text-xs bg-gray-50 p-3 rounded border">
+                        <p><b>REF NO:</b> <span id="qNo" class="font-bold text-blue-800"></span></p>
+                        <p><b>DATE:</b> <span id="qDate"></span></p>
+                    </div>
+                </div>
+
+                <div class="text-sm mb-6 font-sans">
+                    <p class="font-bold italic">Dear Sir/Ma’am,</p>
+                    <p>Thank you for choosing <b>Ace Lights Trading</b>. We are pleased to quote you the following:</p>
+                </div>
+
+                <table id="mainTable" class="w-full border-collapse border border-gray-300 text-[11px] mb-8 font-sans">
+                    <thead class="bg-gray-900 text-white uppercase text-[9px] tracking-widest text-gray-800">
+                        <tr><th class="p-3 text-left w-1/4">Description</th><th class="p-3">Specifications</th><th class="p-3 w-24 text-center">View</th><th class="p-3 w-12 text-center">Qty</th><th class="p-3 w-20 text-center">Price</th><th class="p-3 w-20 discount-col">Disc.</th><th class="p-3 w-28 text-right">Total</th></tr>
+                    </thead>
+                    <tbody id="tableBody"></tbody>
+                    <tfoot class="text-right font-black font-sans text-gray-800">
+                        <tr class="bg-gray-50"><td id="subLabel" colspan="5" class="p-3 border-t uppercase text-[10px]">Subtotal:</td><td id="subTotal" class="p-3 border-t text-right">₱ 0.00</td></tr>
+                        <tr id="totalDiscountRow" class="hidden text-red-600 bg-red-50"><td id="discLabel" colspan="5" class="p-3 border-t uppercase text-[10px] italic text-right">Total Discount:</td><td contenteditable="true" id="totalDiscountValue" class="p-3 border-t text-right" oninput="calc()">0.00</td></tr>
+                        <tr id="vatRow" class="hidden text-blue-700 bg-blue-50"><td id="vatLabel" colspan="5" class="p-3 border-t uppercase text-[10px]">VAT (12%):</td><td id="vatAmount" class="p-3 border-t text-right">₱ 0.00</td></tr>
+                        <tr class="bg-gray-100"><td id="grandLabel" colspan="5" class="p-4 border-t uppercase text-xs text-right">Grand Total:</td><td id="grandTotal" class="p-4 border-t bg-yellow-50 text-base text-blue-900 underline font-black text-right">₱ 0.00</td></tr>
+                    </tfoot>
+                </table>
+
+                <div class="grid grid-cols-2 gap-10 text-[10px] leading-relaxed mb-12 font-sans text-gray-800">
+                    <div class="bg-gray-50 p-4 border-t-2 border-blue-900 shadow-sm">
+                        <p class="font-bold text-blue-900 uppercase mb-2 underline decoration-blue-900 underline-offset-4">Terms & Conditions</p>
+                        <div id="termsBox" contenteditable="true">
+                            • 30% down payment upon confirmation, 70% balance upon delivery.<br>
+                            • 30-40 days delivery lead time upon receipt of down payment.<br>
+                            • Quotation valid for 30 days from date issued.
+                        </div>
+                    </div>
+                    <div class="bg-blue-50 p-4 border-t-2 border-blue-900 text-center shadow-sm">
+                        <p class="font-bold text-blue-900 uppercase mb-2 underline decoration-blue-900 underline-offset-4">Payment Details</p>
+                        <div id="bankBox" contenteditable="true" class="font-bold uppercase tracking-tighter italic">
+                            BANK: <b>East West</b><br>
+                            ACCOUNT NAME: <b>Ace Lights Trading</b><br>
+                            ACCOUNT NUMBER: <b>2000-4615-3528</b>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-16 pt-6 flex justify-between items-end font-sans text-gray-800">
+                    <div>
+                        <p class="text-[9px] uppercase text-gray-400 mb-1 leading-none">Prepared by:</p>
+                        <div class="flex flex-col items-center">
+                            <canvas id="sig-canvas" width="220" height="80" class="no-print mb-1"></canvas>
+                            <img id="sig-image" class="hidden h-16 mb-1">
+                            <div id="prepBy" contenteditable="true" class="font-black text-lg text-blue-900 uppercase border-t border-blue-900 w-64 text-center pt-1 tracking-tighter italic">Type Name Here</div>
+                        </div>
+                    </div>
+                    <div class="text-right italic text-gray-400 text-[9px]">
+                        <p>Quality lightings for every space.</p>
+                        <p>Thank you for your business!</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="masterModal" class="no-print fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 text-center font-sans text-gray-800">
+            <h2 class="text-lg font-bold mb-4 uppercase">Database Access</h2>
+            <p class="text-xs text-gray-500 mb-6 italic">Sales and client history is currently tracked in local memory. Export functionality is active.</p>
+            <button onclick="toggleModal()" class="bg-blue-900 text-white px-6 py-2 rounded text-xs uppercase font-bold">Close</button>
+        </div>
+    </div>
+
+    <script>
+        const AUTH = { user: "admin", pass: "ace2026", dbKey: "secure99" };
+
+        function checkLogin() {
+            const u = document.getElementById('userInput').value;
+            const p = document.getElementById('passInput').value;
+            if(u === AUTH.user && p === AUTH.pass) {
+                document.getElementById('loginOverlay').style.display = 'none';
+                document.getElementById('mainApp').classList.remove('hidden');
+                initApp();
+            } else {
+                document.getElementById('loginError').classList.remove('hidden');
+            }
+        }
+
+        function resetForm() {
+            if(confirm("Clear form for a new customer? Branch data will be kept.")) {
+                document.getElementById('tableBody').innerHTML = '';
+                document.getElementById('custName').innerText = 'Type name here...';
+                document.getElementById('custAddr').innerText = 'Type address here...';
+                document.getElementById('totalDiscountValue').innerText = '0.00';
+                document.getElementById('vatToggle').checked = false;
+                clearSignature();
+                generateNewQuoteNo();
+                calc();
+            }
+        }
+
+        function toggleQuickAdd() { document.getElementById('quickAddModal').classList.toggle('hidden'); }
+
+        function executeQuickAdd() {
+            const name = document.getElementById('qaName').value;
+            const specs = document.getElementById('qaSpecs').value;
+            const qty = document.getElementById('qaQty').value;
+            const price = document.getElementById('qaPrice').value;
+            const fileInput = document.getElementById('qaImg');
+
+            const tbody = document.getElementById('tableBody');
+            const row = document.createElement('tr');
+            row.className = "item-row border-b border-gray-200 relative group text-gray-800";
+            row.innerHTML = `<td class="p-4 align-top font-bold text-blue-900 uppercase">${name}</td><td class="p-4 align-top text-gray-500 italic">${specs}</td><td class="p-2 align-middle"><div class="img-container"><img class="product-img" src=""></div></td><td contenteditable="true" class="p-4 text-center qty-cell font-bold" oninput="calc()">${qty}</td><td contenteditable="true" class="p-4 text-center price-cell" oninput="calc()">${price}</td><td contenteditable="true" class="p-4 text-center discount-cell discount-col text-red-500 font-bold" oninput="calc()">0.00</td><td class="p-4 text-right font-black total-cell text-blue-900">₱ 0.00</td><button onclick="this.closest('tr').remove(); calc();" class="no-print delete-btn absolute -right-8 top-4 text-red-500 font-bold text-lg">&times;</button>`;
+
+            if (fileInput.files && fileInput.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => { row.querySelector('.product-img').src = e.target.result; };
+                reader.readAsDataURL(fileInput.files[0]);
+            }
+            tbody.appendChild(row);
+            calc(); toggleQuickAdd();
+            document.getElementById('qaName').value = ''; document.getElementById('qaSpecs').value = ''; document.getElementById('qaPrice').value = '';
+        }
+
+        function toggleItemDiscount() { 
+            document.body.classList.toggle('show-discount'); 
+            const cols = document.body.classList.contains('show-discount') ? 6 : 5;
+            document.querySelectorAll('tfoot td[colspan]').forEach(td => td.colSpan = cols);
+            calc();
+        }
+
+        function toggleTotalDiscount() { document.getElementById('totalDiscountRow').classList.toggle('hidden'); calc(); }
+
+        function calc() {
+            let subt = 0; const isItemDisc = document.body.classList.contains('show-discount');
+            document.querySelectorAll('.item-row').forEach(r => {
+                const q = parseFloat(r.querySelector('.qty-cell').innerText) || 0;
+                const p = parseFloat(r.querySelector('.price-cell').innerText) || 0;
+                const d = isItemDisc ? (parseFloat(r.querySelector('.discount-cell').innerText) || 0) : 0;
+                const total = (q * p) - d;
+                r.querySelector('.total-cell').innerText = '₱ ' + total.toLocaleString(undefined, {minimumFractionDigits: 2});
+                subt += total;
+            });
+            document.getElementById('subTotal').innerText = '₱ ' + subt.toLocaleString(undefined, {minimumFractionDigits: 2});
+            const tDisc = document.getElementById('totalDiscountRow').classList.contains('hidden') ? 0 : (parseFloat(document.getElementById('totalDiscountValue').innerText) || 0);
+            const afterDisc = subt - tDisc;
+            const isVat = document.getElementById('vatToggle').checked; let vat = isVat ? (afterDisc * 0.12) : 0;
+            if (isVat) { document.getElementById('vatRow').classList.remove('hidden'); document.getElementById('vatAmount').innerText = '₱ ' + vat.toLocaleString(undefined, {minimumFractionDigits: 2}); } else { document.getElementById('vatRow').classList.add('hidden'); }
+            document.getElementById('grandTotal').innerText = '₱ ' + (afterDisc + vat).toLocaleString(undefined, {minimumFractionDigits: 2});
+        }
+
+        function initApp() { 
+            generateNewQuoteNo(); 
+            document.getElementById('qDate').innerText = new Date().toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+            loadTemplate(); 
+            calc();
+        }
+
+        function generateNewQuoteNo() { document.getElementById('qNo').innerText = `Q-${new Date().getTime().toString().slice(-10)}`; }
+        function verifyDatabaseAccess() { if (prompt("Security Key:") === AUTH.dbKey) document.getElementById('masterModal').classList.toggle('hidden'); }
+        function toggleModal() { document.getElementById('masterModal').classList.toggle('hidden'); }
+        
+        function saveTemplate() { 
+            localStorage.setItem('aceBranchDataFinal', JSON.stringify({ 
+                addr: document.getElementById('branchAddr').innerText, 
+                email: document.getElementById('branchEmail').innerText, 
+                contact: document.getElementById('branchContact').innerText,
+                prep: document.getElementById('prepBy').innerText
+            })); 
+            alert("Branch settings saved!"); 
+        }
+
+        function loadTemplate() { 
+            const d = JSON.parse(localStorage.getItem('aceBranchDataFinal')); 
+            if(d){ 
+                document.getElementById('branchAddr').innerText = d.addr; 
+                document.getElementById('branchEmail').innerText = d.email; 
+                document.getElementById('branchContact').innerText = d.contact; 
+                if(d.prep) document.getElementById('prepBy').innerText = d.prep;
+            }
+        }
+
+        const canvas = document.getElementById('sig-canvas'); const ctx = canvas.getContext('2d'); let draw = false;
+        canvas.addEventListener("mousedown", (e) => { draw = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); });
+        canvas.addEventListener("mousemove", (e) => { if (draw) { ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke(); } });
+        canvas.addEventListener("mouseup", () => draw = false);
+        function clearSignature() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+        async function downloadPDFAndArchive() {
+            const sigImg = document.getElementById('sig-image'); 
+            sigImg.src = canvas.toDataURL(); 
+            sigImg.classList.remove('hidden'); 
+            canvas.classList.add('hidden');
+
+            const custNameRaw = document.getElementById('custName').innerText.replace(/Type name here.../g, "Customer");
+            const safeCustName = custNameRaw.replace(/[^a-z0-9]/gi, '_').substring(0, 30);
+            const refNo = document.getElementById('qNo').innerText;
+
+            const el = document.getElementById('pdfArea'); 
+            const p = new jspdf.jsPDF('p', 'mm', 'a4'); 
+            const c = await html2canvas(el, { scale: 3, useCORS: true });
+            
+            p.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 210, (c.height * 210) / c.width);
+            
+            p.save(`Quotation_${safeCustName}_${refNo}.pdf`);
+            
+            sigImg.classList.add('hidden'); 
+            canvas.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
